@@ -77,6 +77,7 @@ class PuffPressMotionState extends State<PuffPressMotion> with TickerProviderSta
   double _to = 1;
   Curve _curve = Curves.linear;
   bool _held = false;
+  Offset _downAt = Offset.zero;
   final List<_Ripple> _ripples = [];
   PuffMotionData _motion = const PuffMotionData();
 
@@ -140,10 +141,18 @@ class PuffPressMotionState extends State<PuffPressMotion> with TickerProviderSta
     }
     if (widget.press && _motion.prefs.press) {
       _held = true;
+      _downAt = event.position;
       _tween(PuffPressTiming.pressScale(context.size?.width ?? 0), PuffPressTiming.press, PuffPressTiming.pressEase);
     }
     if (widget.ripple && _motion.rippleOn && !PuffNoRipple.of(context)) {
       _addRipple(event.localPosition);
+    }
+  }
+
+  /// A finger that moves off is scrolling, not pressing.
+  void _onMove(PointerMoveEvent event) {
+    if (event.kind == PointerDeviceKind.touch && (event.position - _downAt).distance > kTouchSlop) {
+      _onUp(event);
     }
   }
 
@@ -183,6 +192,7 @@ class PuffPressMotionState extends State<PuffPressMotion> with TickerProviderSta
       child: Listener(
         behavior: HitTestBehavior.opaque,
         onPointerDown: _onDown,
+        onPointerMove: _onMove,
         onPointerUp: _onUp,
         onPointerCancel: _onUp,
         child: CustomPaint(

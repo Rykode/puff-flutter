@@ -228,4 +228,20 @@ void main() {
     await tester.tap(find.byType(PuffPlayingIcon), buttons: kSecondaryButton);
     expect(got, 1);
   });
+
+  testWidgets('a finger that scrolls lets go of what it pressed, a mouse does not', (tester) async {
+    await tester.pumpWidget(const TestApp(child: PuffPressMotion(child: SizedBox(width: 100, height: 40))));
+    final state = tester.state<PuffPressMotionState>(find.byType(PuffPressMotion));
+    for (final (kind, rest) in [(PointerDeviceKind.touch, true), (PointerDeviceKind.mouse, false)]) {
+      final press = await tester.startGesture(tester.getCenter(find.byType(PuffPressMotion)), kind: kind);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(state.scale, lessThan(1));
+      await press.moveBy(const Offset(0, 40));
+      await tester.pumpAndSettle();
+      expect(state.scale == 1, rest);
+      await press.up();
+      await tester.pumpAndSettle();
+    }
+  });
 }
