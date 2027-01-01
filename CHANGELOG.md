@@ -1,0 +1,14 @@
+# Changelog
+
+Versions follow [semantic versioning](https://semver.org). Before 1.0.0, a change that breaks an app raises the middle number. A changed timing, curve or distance counts as one: apps see it.
+
+## 0.1.0
+
+The first version, taken from [Golem](https://github.com/Rykode/Golem) with its timings, curves and distances unchanged.
+
+- Motion settings: intensity, speed, entrance, and switches for press, ripple, reveal on scroll and rolling numbers. Follows the system's "reduce motion".
+- Entrances: reveals, a launch intro, letters rising, image fades.
+- Coming and going: menus, tooltips, dialogs, panels, toasts, folding.
+- Under the hand: press and ripple, icon motion, dragging, wheel scrolling, a shared mark, a magnet, ring pulses.
+- Rolling numbers.
+- A demo app in `example/`.

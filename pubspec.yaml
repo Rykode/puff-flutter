@@ -1,0 +1,18 @@
+name: puff
+description: An animation system for Flutter apps. Timings, curves, motion settings and building blocks that work with any design system.
+version: 0.1.0
+repository: https://github.com/Rykode/puff
+publish_to: none
+
+environment:
+  sdk: ^3.13.7
+  flutter: ">=3.47.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter

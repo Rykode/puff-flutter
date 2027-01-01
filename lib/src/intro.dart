@@ -1,0 +1,819 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/widgets.dart';
+
+import 'ease.dart';
+import 'motion.dart';
+import 'reveal.dart';
+import 'tween.dart';
+
+abstract final class PuffShellIntroTiming {
+  static const delay = 0.15;
+  static const titleBar = PuffIntroTrackSpec(start: 0, duration: 0.8, from: PuffPose(y: -40, opacity: 0));
+  static const part = PuffIntroTrackSpec(start: 0.15, duration: 0.6, from: PuffPose(y: -14, opacity: 0), each: 0.06);
+  static const sidebar = PuffIntroTrackSpec(start: 0.05, duration: 0.9, from: PuffPose(x: -60, opacity: 0));
+  static const item = PuffIntroTrackSpec(start: 0.2, duration: 0.6, from: PuffPose(x: -20, opacity: 0), each: 0.03);
+  static const maxItems = 30;
+}
+
+@immutable
+class PuffIntroTrackSpec {
+  const PuffIntroTrackSpec({required this.start, required this.duration, required this.from, this.each = 0});
+
+  final double start;
+  final double duration;
+  final PuffPose from;
+  final double each;
+
+  double startAt(int index) => PuffShellIntroTiming.delay + start + index * each;
+
+  double endAt(int index) => startAt(index) + duration;
+}
+
+enum PuffIntroRole { titleBar, part, sidebar, item }
+
+class PuffShellIntro extends StatefulWidget {
+  const PuffShellIntro({super.key, required this.child, this.enabled = true, this.replay, this.onDone});
+
+  final Widget child;
+  final bool enabled;
+  final Object? replay;
+  final VoidCallback? onDone;
+
+  @override
+  State<PuffShellIntro> createState() => PuffShellIntroState();
+}
+
+class PuffShellIntroState extends State<PuffShellIntro> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(vsync: this);
+  final Map<PuffIntroRole, int> _counts = {for (final role in PuffIntroRole.values) role: 0};
+  bool _accepting = true;
+  bool _started = false;
+  bool _done = false;
+  double _length = 1;
+
+  bool get running => _controller.isAnimating;
+
+  bool get done => _done;
+
+  int count(PuffIntroRole role) => _counts[role]!;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) {
+      return;
+    }
+    _started = true;
+    final motion = PuffMotion.of(context);
+    if (!widget.enabled || motion.off) {
+      _accepting = false;
+      _controller.value = 1;
+      _finish();
+      return;
+    }
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _play();
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(PuffShellIntro oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.replay != oldWidget.replay && widget.enabled) {
+      if (PuffMotion.of(context).off) {
+        _controller.value = 1;
+        _finish();
+        return;
+      }
+      _done = false;
+      _controller.value = 0;
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _play();
+        }
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    if (!_done) {
+      _done = true;
+      PuffLiveReveal.enable();
+    }
+    _controller.dispose();
+    super.dispose();
+  }
+
+  PuffIntroTrackSpec _spec(PuffIntroRole role) => switch (role) {
+    PuffIntroRole.titleBar => PuffShellIntroTiming.titleBar,
+    PuffIntroRole.part => PuffShellIntroTiming.part,
+    PuffIntroRole.sidebar => PuffShellIntroTiming.sidebar,
+    PuffIntroRole.item => PuffShellIntroTiming.item,
+  };
+
+  _PuffIntroTrack? _register(PuffIntroRole role) {
+    if (!_accepting) {
+      return null;
+    }
+    final index = _counts[role]!;
+    if (role == PuffIntroRole.item && index >= PuffShellIntroTiming.maxItems) {
+      return null;
+    }
+    _counts[role] = index + 1;
+    return _PuffIntroTrack(this, _spec(role), index);
+  }
+
+  double _computeLength() {
+    var end = 0.0;
+    for (final role in PuffIntroRole.values) {
+      final n = _counts[role]!;
+      if (n > 0) {
+        end = math.max(end, _spec(role).endAt(n - 1));
+      }
+    }
+    return end;
+  }
+
+  void _play() {
+    _accepting = false;
+    final motion = PuffMotion.of(context);
+    if (motion.off) {
+      _controller.value = 1;
+      _finish();
+      return;
+    }
+    _length = _computeLength();
+    if (_length <= 0) {
+      _controller.value = 1;
+      _finish();
+      return;
+    }
+    _controller.duration = motion.gsap(_length);
+    _controller.forward(from: 0).whenCompleteOrCancel(() {
+      if (!_done && mounted) {
+        _finish();
+      }
+    });
+  }
+
+  void _finish() {
+    _done = true;
+    PuffLiveReveal.enable();
+    widget.onDone?.call();
+  }
+
+  @override
+  Widget build(BuildContext context) => _PuffIntroScope(state: this, child: widget.child);
+}
+
+class _PuffIntroTrack extends Animation<double> with AnimationWithParentMixin<double> {
+  _PuffIntroTrack(this.intro, this.spec, this.index);
+
+  final PuffShellIntroState intro;
+  final PuffIntroTrackSpec spec;
+  final int index;
+
+  @override
+  Animation<double> get parent => intro._controller;
+
+  @override
+  double get value {
+    final t = parent.value;
+    if (t >= 1) {
+      return 1;
+    }
+    final time = t * intro._length;
+    final start = spec.startAt(index);
+    if (time <= start) {
+      return 0;
+    }
+    final p = ((time - start) / spec.duration).clamp(0.0, 1.0);
+    return PuffEase.out.transform(p);
+  }
+}
+
+class _PuffIntroScope extends InheritedWidget {
+  const _PuffIntroScope({required this.state, required super.child});
+
+  final PuffShellIntroState state;
+
+  @override
+  bool updateShouldNotify(_PuffIntroScope oldWidget) => state != oldWidget.state;
+}
+
+class _PuffIntroRegion extends InheritedWidget {
+  const _PuffIntroRegion({required this.role, required super.child});
+
+  final PuffIntroRole role;
+
+  @override
+  bool updateShouldNotify(_PuffIntroRegion oldWidget) => role != oldWidget.role;
+}
+
+class _PuffIntroNode extends StatefulWidget {
+  const _PuffIntroNode({required this.role, required this.child, this.region});
+
+  final PuffIntroRole role;
+  final PuffIntroRole? region;
+  final Widget child;
+
+  @override
+  State<_PuffIntroNode> createState() => _PuffIntroNodeState();
+}
+
+class _PuffIntroNodeState extends State<_PuffIntroNode> {
+  final GlobalKey _childKey = GlobalKey();
+  _PuffIntroTrack? _track;
+  bool _registered = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_registered) {
+      return;
+    }
+    _registered = true;
+    final scope = context.getInheritedWidgetOfExactType<_PuffIntroScope>();
+    if (scope == null) {
+      return;
+    }
+    final required = switch (widget.role) {
+      PuffIntroRole.part => PuffIntroRole.titleBar,
+      PuffIntroRole.item => PuffIntroRole.sidebar,
+      _ => null,
+    };
+    if (required != null && context.getInheritedWidgetOfExactType<_PuffIntroRegion>()?.role != required) {
+      return;
+    }
+    _track = scope.state._register(widget.role);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final region = widget.region;
+    var child = widget.child;
+    if (region != null) {
+      child = _PuffIntroRegion(role: region, child: child);
+    }
+    final track = _track;
+    if (track == null) {
+      return child;
+    }
+    final rtl = Directionality.maybeOf(context) == TextDirection.rtl;
+    return PuffPoseTransition(
+      animation: track,
+      from: track.spec.from.mirrored(rtl),
+      child: KeyedSubtree(key: _childKey, child: child),
+    );
+  }
+}
+
+class PuffIntroTitleBar extends StatelessWidget {
+  const PuffIntroTitleBar({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => _PuffIntroNode(role: PuffIntroRole.titleBar, region: PuffIntroRole.titleBar, child: child);
+}
+
+class PuffIntroPart extends StatelessWidget {
+  const PuffIntroPart({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => _PuffIntroNode(role: PuffIntroRole.part, child: child);
+}
+
+class PuffIntroSidebar extends StatelessWidget {
+  const PuffIntroSidebar({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => _PuffIntroNode(role: PuffIntroRole.sidebar, region: PuffIntroRole.sidebar, child: child);
+}
+
+class PuffIntroItem extends StatelessWidget {
+  const PuffIntroItem({super.key, required this.child});
+
+  final Widget child;
+
+  static bool participates(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_PuffIntroRegion>()?.role == PuffIntroRole.sidebar;
+
+  @override
+  Widget build(BuildContext context) => _PuffIntroNode(role: PuffIntroRole.item, child: child);
+}
+
+const puffLetterFrom = PuffPose(yPercent: 120, rotationX: -90, opacity: 0);
+
+List<Animation<double>> puffStaggerTracks(
+  PuffTimeline timeline, {
+  required int count,
+  required double at,
+  required double duration,
+  required double each,
+  Curve? ease,
+}) {
+  return [for (var i = 0; i < count; i++) timeline.add(PuffTrack(start: at + i * each, duration: duration, ease: ease ?? PuffEase.out))];
+}
+
+class PuffLetterRow extends StatelessWidget {
+  const PuffLetterRow({
+    super.key,
+    required this.text,
+    required this.style,
+    required this.animations,
+    this.perspective = 600,
+    this.semanticLabel,
+  });
+
+  final String text;
+  final TextStyle style;
+  final List<Animation<double>> animations;
+  final double perspective;
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final letters = text.characters.toList();
+    return Semantics(
+      label: semanticLabel ?? text,
+      header: true,
+      excludeSemantics: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          for (var i = 0; i < letters.length; i++)
+            PuffPoseTransition(
+              animation: i < animations.length ? animations[i] : kAlwaysCompleteAnimation,
+              from: puffLetterFrom,
+              origin: Alignment.bottomCenter,
+              perspective: perspective,
+              child: Text(letters[i], style: style),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class PuffLetterRise extends StatefulWidget {
+  const PuffLetterRise({
+    super.key,
+    required this.text,
+    required this.style,
+    this.duration = 0.9,
+    this.stagger = 0.045,
+    this.delay = 0,
+    this.ease,
+    this.perspective = 600,
+    this.runWhenOff = false,
+    this.replay,
+    this.semanticLabel,
+    this.onComplete,
+  });
+
+  final String text;
+  final TextStyle style;
+  final double duration;
+  final double stagger;
+  final double delay;
+  final Curve? ease;
+  final double perspective;
+  final bool runWhenOff;
+  final Object? replay;
+  final String? semanticLabel;
+  final VoidCallback? onComplete;
+
+  @override
+  State<PuffLetterRise> createState() => _PuffLetterRiseState();
+}
+
+class _PuffLetterRiseState extends State<PuffLetterRise> with SingleTickerProviderStateMixin {
+  late final PuffTimeline _timeline = PuffTimeline(vsync: this);
+  List<Animation<double>> _tracks = const [];
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_started) {
+      _started = true;
+      _run();
+    }
+  }
+
+  @override
+  void didUpdateWidget(PuffLetterRise oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.replay != oldWidget.replay || widget.text != oldWidget.text) {
+      _run();
+    }
+  }
+
+  void _run() {
+    _timeline.clear();
+    _tracks = puffStaggerTracks(
+      _timeline,
+      count: widget.text.characters.length,
+      at: widget.delay,
+      duration: widget.duration,
+      each: widget.stagger,
+      ease: widget.ease,
+    );
+    final motion = PuffMotion.of(context);
+    if (motion.off && !widget.runWhenOff) {
+      _timeline.finish();
+      return;
+    }
+    _timeline.play(motion).whenCompleteOrCancel(() {
+      if (mounted && _timeline.controller.isCompleted) {
+        widget.onComplete?.call();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _timeline.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PuffLetterRow(
+      text: widget.text,
+      style: widget.style,
+      animations: _tracks,
+      perspective: widget.perspective,
+      semanticLabel: widget.semanticLabel,
+    );
+  }
+}
+
+abstract final class PuffRingPulseTiming {
+  static const growth = 14.0;
+  static const duration = 2.4;
+  static const each = 1.2;
+  static const fromOpacity = 0.75;
+  static final ease = GsapEase('power2.out');
+}
+
+class PuffRingPulse extends StatefulWidget {
+  const PuffRingPulse({
+    super.key,
+    required this.child,
+    required this.color,
+    this.radius = 0,
+    this.rings = 2,
+    this.width = 2,
+    this.running = true,
+    this.cycles,
+  });
+
+  final Widget child;
+  final Color color;
+  final double radius;
+  final int rings;
+  final double width;
+  final bool running;
+
+  /// Pulses per ring before the rings rest, or null to pulse for as long as [running] is true.
+  /// Every animated frame redraws the window, which is costly under software rendering.
+  final int? cycles;
+
+  @override
+  State<PuffRingPulse> createState() => _PuffRingPulseState();
+}
+
+class _PuffRingPulseState extends State<PuffRingPulse> with SingleTickerProviderStateMixin {
+  late final Ticker _ticker = createTicker(_tick);
+  final ValueNotifier<double> _time = ValueNotifier(-1);
+  double _timeScale = 1;
+  bool _finished = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _timeScale = PuffMotion.of(context).timeScale;
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(PuffRingPulse oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _sync();
+  }
+
+  void _sync() {
+    final run = widget.running && !PuffMotion.of(context).off;
+    if (!run) _finished = false;
+    if (run && !_ticker.isActive && !_finished) {
+      _time.value = 0;
+      _ticker.start();
+    } else if (!run && _ticker.isActive) {
+      _ticker.stop();
+      _time.value = -1;
+    } else if (!run) {
+      _time.value = -1;
+    }
+  }
+
+  void _tick(Duration elapsed) {
+    final time = elapsed.inMicroseconds / 1e6 * _timeScale;
+    final cycles = widget.cycles;
+    if (cycles != null && time >= (widget.rings - 1) * PuffRingPulseTiming.each + cycles * PuffRingPulseTiming.duration) {
+      _ticker.stop();
+      _finished = true;
+      _time.value = -1;
+      return;
+    }
+    _time.value = time;
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    _time.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      painter: _RingPainter(
+        time: _time,
+        rings: widget.rings,
+        color: widget.color,
+        radius: widget.radius,
+        width: widget.width,
+        cycles: widget.cycles,
+      ),
+      child: widget.child,
+    );
+  }
+}
+
+@immutable
+class PuffRingFrame {
+  const PuffRingFrame({required this.inset, required this.radius, required this.opacity});
+
+  final double inset;
+  final double radius;
+  final double opacity;
+}
+
+/// Ring [ring]'s frame at [time]; null before the pulse starts or once the ring has pulsed [cycles] times.
+PuffRingFrame? puffRingFrame(double time, int ring, double radius, {int? cycles}) {
+  if (time < 0) {
+    return null;
+  }
+  final local = time - ring * PuffRingPulseTiming.each;
+  if (cycles != null && local >= cycles * PuffRingPulseTiming.duration) {
+    return null;
+  }
+  final double p;
+  if (local < 0) {
+    p = 0;
+  } else {
+    final cycle = local % PuffRingPulseTiming.duration;
+    p = PuffRingPulseTiming.ease.transform(cycle / PuffRingPulseTiming.duration);
+  }
+  return PuffRingFrame(
+    inset: -PuffRingPulseTiming.growth * p,
+    radius: radius + PuffRingPulseTiming.growth * p,
+    opacity: PuffRingPulseTiming.fromOpacity * (1 - p),
+  );
+}
+
+class _RingPainter extends CustomPainter {
+  _RingPainter({required this.time, required this.rings, required this.color, required this.radius, required this.width, this.cycles})
+    : super(repaint: time);
+
+  final ValueNotifier<double> time;
+  final int rings;
+  final Color color;
+  final double radius;
+  final double width;
+  final int? cycles;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (var i = 0; i < rings; i++) {
+      final frame = puffRingFrame(time.value, i, radius, cycles: cycles);
+      if (frame == null || frame.opacity <= 0) {
+        continue;
+      }
+      final rect = (Offset.zero & size).inflate(-frame.inset).deflate(width / 2);
+      final rrect = RRect.fromRectAndRadius(rect, Radius.circular(math.max(0, frame.radius - width / 2)));
+      canvas.drawRRect(
+        rrect,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = width
+          ..color = color.withValues(alpha: color.a * frame.opacity),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RingPainter oldDelegate) =>
+      oldDelegate.time != time ||
+      oldDelegate.rings != rings ||
+      oldDelegate.color != color ||
+      oldDelegate.radius != radius ||
+      oldDelegate.width != width ||
+      oldDelegate.cycles != cycles;
+}
+
+abstract final class PuffMagnetTiming {
+  static const margin = 28.0;
+  static const pull = 0.3;
+  static const duration = 0.7;
+  static final ease = GsapEase('power3.out');
+}
+
+Offset puffMagnetTarget(Rect anchor, Offset pointer, {double margin = PuffMagnetTiming.margin, double pull = PuffMagnetTiming.pull}) {
+  final dx = pointer.dx - anchor.center.dx;
+  final dy = pointer.dy - anchor.center.dy;
+  if (dx.abs() > anchor.width / 2 + margin || dy.abs() > anchor.height / 2 + margin) {
+    return Offset.zero;
+  }
+  return Offset(dx * pull, dy * pull);
+}
+
+class PuffMagneticArea extends StatefulWidget {
+  const PuffMagneticArea({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<PuffMagneticArea> createState() => _PuffMagneticAreaState();
+}
+
+class _PuffMagneticAreaState extends State<PuffMagneticArea> {
+  final ValueNotifier<Offset?> _pointer = ValueNotifier(null);
+
+  @override
+  void dispose() {
+    _pointer.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      opaque: false,
+      onExit: (_) => _pointer.value = null,
+      child: Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerHover: (event) => _pointer.value = event.position,
+        onPointerMove: (event) => _pointer.value = event.position,
+        child: _PuffMagnetScope(pointer: _pointer, child: widget.child),
+      ),
+    );
+  }
+}
+
+class _PuffMagnetScope extends InheritedWidget {
+  const _PuffMagnetScope({required this.pointer, required super.child});
+
+  final ValueNotifier<Offset?> pointer;
+
+  @override
+  bool updateShouldNotify(_PuffMagnetScope oldWidget) => pointer != oldWidget.pointer;
+}
+
+class PuffMagnet extends StatefulWidget {
+  const PuffMagnet({
+    super.key,
+    required this.child,
+    this.enabled = true,
+    this.margin = PuffMagnetTiming.margin,
+    this.pull = PuffMagnetTiming.pull,
+  });
+
+  final Widget child;
+  final bool enabled;
+  final double margin;
+  final double pull;
+
+  @override
+  State<PuffMagnet> createState() => _PuffMagnetState();
+}
+
+class _PuffMagnetState extends State<PuffMagnet> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(vsync: this)..addListener(_onTick);
+  final ValueNotifier<Offset> _offset = ValueNotifier(Offset.zero);
+  ValueNotifier<Offset?>? _pointer;
+  Offset _from = Offset.zero;
+  Offset _to = Offset.zero;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final pointer = context.dependOnInheritedWidgetOfExactType<_PuffMagnetScope>()?.pointer;
+    if (pointer != _pointer) {
+      _pointer?.removeListener(_onPointer);
+      _pointer = pointer;
+      _pointer?.addListener(_onPointer);
+    }
+  }
+
+  @override
+  void dispose() {
+    _pointer?.removeListener(_onPointer);
+    _controller.dispose();
+    _offset.dispose();
+    super.dispose();
+  }
+
+  void _onTick() {
+    _offset.value = Offset.lerp(_from, _to, PuffMagnetTiming.ease.transform(_controller.value))!;
+  }
+
+  void _quickTo(Offset target) {
+    if (target == _to) {
+      return;
+    }
+    _from = _offset.value;
+    _to = target;
+    _controller.duration = PuffMotion.of(context).gsap(PuffMagnetTiming.duration);
+    _controller.forward(from: 0);
+  }
+
+  void _onPointer() {
+    if (!widget.enabled || PuffMotion.of(context).off) {
+      return;
+    }
+    final pointer = _pointer?.value;
+    final box = context.findRenderObject();
+    if (pointer == null || box is! RenderBox || !box.hasSize) {
+      _quickTo(Offset.zero);
+      return;
+    }
+    final anchor = box.localToGlobal(Offset.zero) & box.size;
+    _quickTo(puffMagnetTarget(anchor, pointer, margin: widget.margin, pull: widget.pull));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<Offset>(
+      valueListenable: _offset,
+      child: widget.child,
+      builder: (context, offset, child) => Transform.translate(offset: offset, child: child),
+    );
+  }
+}
+
+abstract final class PuffWelcomeIntroPoses {
+  static const grid = PuffPose(opacity: 0);
+  static const eyebrow = PuffPose(opacity: 0, y: 14);
+  static const letter = puffLetterFrom;
+  static const line = PuffPose(scaleX: 0, opacity: 0);
+  static const desc = PuffPose(opacity: 0, y: 16);
+  static const cta = PuffPose(opacity: 0, scale: 0.85, y: 12);
+}
+
+class PuffWelcomeIntroTimeline {
+  PuffWelcomeIntroTimeline({required TickerProvider vsync, required int letters}) : timeline = PuffTimeline(vsync: vsync) {
+    grid = timeline.add(PuffTrack(start: 0, duration: 1.4, ease: PuffEase.out));
+    eyebrow = timeline.add(PuffTrack(start: 0.25, duration: 0.7, ease: PuffEase.out));
+    this.letters = puffStaggerTracks(timeline, count: letters, at: 0.4, duration: 1, each: 0.05);
+    line = timeline.add(PuffTrack(start: 0.85, duration: 0.9, ease: PuffEase.out));
+    desc = timeline.add(PuffTrack(start: 1, duration: 0.8, ease: PuffEase.out));
+    cta = timeline.add(PuffTrack(start: 1.25, duration: 0.7, ease: PuffEase.spring));
+  }
+
+  final PuffTimeline timeline;
+  late final Animation<double> grid;
+  late final Animation<double> eyebrow;
+  late final List<Animation<double>> letters;
+  late final Animation<double> line;
+  late final Animation<double> desc;
+  late final Animation<double> cta;
+
+  double get ringsAt => timeline.length;
+
+  Future<void> play(PuffMotionData motion) {
+    if (motion.off) {
+      timeline.finish();
+      return Future.value();
+    }
+    final completer = Completer<void>();
+    timeline.play(motion).whenCompleteOrCancel(completer.complete);
+    return completer.future;
+  }
+
+  void dispose() => timeline.dispose();
+}
