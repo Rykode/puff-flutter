@@ -513,8 +513,8 @@ class _PuffRevealState extends State<PuffReveal> with SingleTickerProviderStateM
 
   Rect viewport() {
     final view = View.maybeOf(context);
-    var clip =
-        Offset.zero & (MediaQuery.maybeSizeOf(context) ?? (view == null ? Size.infinite : view.physicalSize / view.devicePixelRatio));
+    // Not MediaQuery: an app that scales what it draws changes that, and these are places in the window.
+    var clip = Offset.zero & (view == null ? Size.infinite : view.physicalSize / view.devicePixelRatio);
     for (final scrollable in _scrollables) {
       final box = scrollable.context.findRenderObject();
       if (box is RenderBox && box.hasSize && box.attached) {

@@ -115,6 +115,25 @@ void main() {
     expect(_settled(tester, 2), isTrue);
   });
 
+  testWidgets('items in an app drawn larger all show', (tester) async {
+    await tester.pumpWidget(
+      _host(
+        Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(size: MediaQuery.sizeOf(context) / 4),
+            child: PuffRevealScope(
+              child: Column(children: [for (var i = 0; i < 6; i++) PuffReveal(child: _box(i))]),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 6; i++) {
+      expect(_hidden(tester, i), isFalse, reason: 'item $i');
+    }
+  });
+
   testWidgets('Linux reveals skip the blur', (tester) async {
     await tester.pumpWidget(_host(PuffRevealScope(child: PuffReveal(child: _box(0)))));
     await tester.pump();
