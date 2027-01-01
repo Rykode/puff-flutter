@@ -148,7 +148,8 @@ class PuffPressMotionState extends State<PuffPressMotion> with TickerProviderSta
   }
 
   void _onUp(PointerEvent event) {
-    if (!_held) {
+    // What was pressed can be gone before the pointer comes up, as when it was dragged away.
+    if (!_held || !mounted) {
       return;
     }
     _held = false;

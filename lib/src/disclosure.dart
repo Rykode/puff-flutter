@@ -5,9 +5,12 @@ import 'ease.dart';
 import 'presence.dart';
 
 class PuffDisclosure extends StatefulWidget {
-  const PuffDisclosure({super.key, required this.open, required this.child});
+  const PuffDisclosure({super.key, required this.open, this.onClosed, required this.child});
 
   final bool open;
+
+  /// Once it has shut. What was in it may go.
+  final VoidCallback? onClosed;
   final Widget child;
 
   static const openSeconds = 0.4;
@@ -34,7 +37,11 @@ class _PuffDisclosureState extends State<PuffDisclosure> with SingleTickerProvid
       }
       _controller.animateTo(1, duration: motion.gsap(PuffDisclosure.openSeconds), curve: PuffEase.out);
     } else {
-      _controller.animateTo(0, duration: motion.gsap(PuffDisclosure.closeSeconds), curve: PuffEase.soft);
+      _controller.animateTo(0, duration: motion.gsap(PuffDisclosure.closeSeconds), curve: PuffEase.soft).whenCompleteOrCancel(() {
+        if (mounted && !widget.open && _controller.value <= 0) {
+          widget.onClosed?.call();
+        }
+      });
     }
   }
 

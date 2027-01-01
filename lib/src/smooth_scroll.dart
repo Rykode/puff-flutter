@@ -52,12 +52,29 @@ class PuffSmoothScrollPosition extends ScrollPositionWithSingleContext {
     }
     _target = target;
     updateUserScrollDirection(-delta > 0.0 ? ScrollDirection.forward : ScrollDirection.reverse);
-    animateTo(target, duration: PuffSmoothScrollController.duration, curve: PuffSmoothScrollController.curve).whenComplete(() {
+    final glide = _Glide(
+      this,
+      from: pixels,
+      to: target,
+      duration: PuffSmoothScrollController.duration,
+      curve: PuffSmoothScrollController.curve,
+      vsync: context.vsync,
+    );
+    beginActivity(glide);
+    glide.done.whenComplete(() {
       if (_target == target) {
         _target = null;
       }
     });
   }
+}
+
+/// A glide that leaves what it moves clickable, as a jump does.
+class _Glide extends DrivenScrollActivity {
+  _Glide(super.delegate, {required super.from, required super.to, required super.duration, required super.curve, required super.vsync});
+
+  @override
+  bool get shouldIgnorePointer => false;
 }
 
 class PuffScrollView extends StatefulWidget {

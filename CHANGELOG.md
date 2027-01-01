@@ -12,3 +12,5 @@ The first version, taken from [Golem](https://github.com/Rykode/Golem) with its 
 - Under the hand: press and ripple, icon motion, dragging, wheel scrolling, a shared mark, a magnet, ring pulses.
 - Rolling numbers.
 - A demo app in `example/`.
+
+What moves is as in Golem. What is underneath differs in three places: a click lands while the wheel is still gliding, a press whose widget goes away ends quietly, and a click on something that plays icons or a magnet reaches what is round it.

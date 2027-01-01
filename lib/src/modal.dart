@@ -22,7 +22,14 @@ Widget puffModalPart(Widget part) {
 }
 
 class PuffModalRoute<T> extends PopupRoute<T> {
-  PuffModalRoute({required this.builder, super.settings, this.motion = const PuffMotionData()});
+  PuffModalRoute({
+    required this.builder,
+    super.settings,
+    super.traversalEdgeBehavior,
+    this.motion = const PuffMotionData(),
+    this.barrierDismissible = false,
+    this.barrierLabel,
+  });
 
   final WidgetBuilder builder;
   final PuffMotionData motion;
@@ -32,11 +39,12 @@ class PuffModalRoute<T> extends PopupRoute<T> {
   @override
   Color? get barrierColor => null;
 
+  /// Whether Escape closes it. A click on the dimming is the frame's to answer.
   @override
-  bool get barrierDismissible => false;
+  final bool barrierDismissible;
 
   @override
-  String? get barrierLabel => null;
+  final String? barrierLabel;
 
   @override
   Duration get transitionDuration => motion.off ? Duration.zero : motion.gsap(spec.enterLength);

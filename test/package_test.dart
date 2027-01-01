@@ -139,4 +139,93 @@ void main() {
     expect(clicks, 1);
     expect(find.byKey(const Key('box')), findsOneWidget);
   });
+
+  testWidgets('a fold says when it has shut, and not when it is opened again on the way', (tester) async {
+    var closed = 0;
+    Widget build(bool open) => TestApp(
+      child: PuffDisclosure(open: open, onClosed: () => closed++, child: const SizedBox(height: 40)),
+    );
+    await tester.pumpWidget(build(true));
+    await tester.pumpWidget(build(false));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpWidget(build(true));
+    await tester.pumpAndSettle();
+    expect(closed, 0);
+    await tester.pumpWidget(build(false));
+    await tester.pumpAndSettle();
+    expect(closed, 1);
+  });
+
+  testWidgets('an owner that knows where the pointer is can say so', (tester) async {
+    Widget build(bool over) => TestApp(
+      child: PuffIconPlay(
+        over: over,
+        child: const PuffPlayingIcon(
+          motion: PuffIconAnimation.turnQuarter,
+          child: SizedBox(key: Key('icon'), width: 16, height: 16),
+        ),
+      ),
+    );
+    await tester.pumpWidget(build(false));
+    await tester.pumpWidget(build(true));
+    await tester.pump(const Duration(milliseconds: 210));
+    expect(_turn(tester), isNot(0));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a press whose widget is gone before the pointer comes up ends quietly', (tester) async {
+    await tester.pumpWidget(const TestApp(child: PuffPressMotion(child: SizedBox(width: 100, height: 40))));
+    final press = await tester.startGesture(tester.getCenter(find.byType(PuffPressMotion)));
+    await tester.pump();
+    await tester.pumpWidget(const TestApp(child: SizedBox()));
+    await press.up();
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a click lands while the wheel is still gliding', (tester) async {
+    final scroll = PuffSmoothScrollController();
+    addTearDown(scroll.dispose);
+    var taps = 0;
+    await tester.pumpWidget(
+      TestApp(
+        child: ListView(
+          controller: scroll,
+          children: [
+            for (var i = 0; i < 40; i++)
+              GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => taps++, child: const SizedBox(height: 60)),
+          ],
+        ),
+      ),
+    );
+    final at = tester.getCenter(find.byType(ListView));
+    final mouse = TestPointer(1, PointerDeviceKind.mouse)..hover(at);
+    await tester.sendEventToBinding(mouse.scroll(const Offset(0, 100)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(scroll.offset, inExclusiveRange(0, 100));
+    await tester.tapAt(at);
+    expect(taps, 1);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('what is round an icon or its button still gets the click', (tester) async {
+    var got = 0;
+    await tester.pumpWidget(
+      TestApp(
+        child: GestureDetector(
+          onSecondaryTapUp: (_) => got++,
+          child: const PuffMagneticArea(
+            child: PuffIconPlay(
+              child: PuffPlayingIcon(
+                child: ColoredBox(color: Color(0xFF808080), child: SizedBox.square(dimension: 40)),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byType(PuffPlayingIcon), buttons: kSecondaryButton);
+    expect(got, 1);
+  });
 }

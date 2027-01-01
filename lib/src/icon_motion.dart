@@ -106,10 +106,13 @@ enum PuffIconAnimation {
 /// [PuffPlayingIcon] inside it while the pointer is over the whole thing, not only over
 /// the icon itself.
 class PuffIconPlay extends StatefulWidget {
-  const PuffIconPlay({super.key, this.enabled = true, required this.child});
+  const PuffIconPlay({super.key, this.enabled = true, this.over, required this.child});
 
   /// A disabled button keeps its icons still.
   final bool enabled;
+
+  /// Given by an owner that already knows it. Null watches the pointer here.
+  final bool? over;
 
   final Widget child;
 
@@ -123,12 +126,18 @@ class _PuffIconPlayState extends State<PuffIconPlay> {
   bool _hovering = false;
 
   @override
-  Widget build(BuildContext context) => MouseRegion(
-    opaque: false,
-    onEnter: (_) => setState(() => _hovering = true),
-    onExit: (_) => setState(() => _hovering = false),
-    child: _Hover(hovering: _hovering && widget.enabled, child: widget.child),
-  );
+  Widget build(BuildContext context) {
+    final scope = _Hover(hovering: (widget.over ?? _hovering) && widget.enabled, child: widget.child);
+    if (widget.over != null) {
+      return scope;
+    }
+    return MouseRegion(
+      hitTestBehavior: HitTestBehavior.translucent,
+      onEnter: (_) => setState(() => _hovering = true),
+      onExit: (_) => setState(() => _hovering = false),
+      child: scope,
+    );
+  }
 }
 
 class _Hover extends InheritedWidget {
@@ -196,7 +205,7 @@ class _PuffPlayingIconState extends State<PuffPlayingIcon> with SingleTickerProv
 
   @override
   Widget build(BuildContext context) => MouseRegion(
-    opaque: false,
+    hitTestBehavior: HitTestBehavior.translucent,
     onEnter: (_) {
       if (!_hovering) {
         _hovering = true;

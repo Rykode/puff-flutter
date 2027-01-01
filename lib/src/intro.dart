@@ -673,7 +673,7 @@ class _PuffMagneticAreaState extends State<PuffMagneticArea> {
   @override
   Widget build(BuildContext context) {
     return MouseRegion(
-      opaque: false,
+      hitTestBehavior: HitTestBehavior.translucent,
       onExit: (_) => _pointer.value = null,
       child: Listener(
         behavior: HitTestBehavior.translucent,
