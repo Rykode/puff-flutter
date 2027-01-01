@@ -13,6 +13,6 @@ The first version, taken from [Golem](https://github.com/Rykode/Golem) with its 
 - Rolling numbers.
 - A demo app in `example/`.
 
-What moves is as in Golem. What is underneath differs in four places: a finger that starts to scroll lets go of what it pressed, a click lands while the wheel is still gliding, a press whose widget goes away ends quietly, and a click on something that plays icons or a magnet reaches what is round it. The window intro has no hand-off from another sequence, and a ripple with no text colour round it is grey.
+What moves is as in Golem. What is underneath differs in a few places: a finger that starts to scroll lets go of what it pressed, a click lands while the wheel is still gliding, a press whose widget goes away ends quietly, and a click on something that plays icons or a magnet reaches what is round it. What is on screen is judged by the window, so an app that zooms itself still shows everything. The window intro has no hand-off from another sequence, and a ripple with no text colour round it is grey.
 
 Added: the wheel glide can be turned on for a whole app with `PuffScrollBehavior`. In Golem each view asks for it.
