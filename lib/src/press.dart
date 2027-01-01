@@ -136,12 +136,12 @@ class PuffPressMotionState extends State<PuffPressMotion> with TickerProviderSta
       return;
     }
     _claimedPointer = event.pointer;
+    _downAt = event.position;
     if (!widget.enabled || (event.buttons & kPrimaryButton) == 0 || _motion.off) {
       return;
     }
     if (widget.press && _motion.prefs.press) {
       _held = true;
-      _downAt = event.position;
       _tween(PuffPressTiming.pressScale(context.size?.width ?? 0), PuffPressTiming.press, PuffPressTiming.pressEase);
     }
     if (widget.ripple && _motion.rippleOn && !PuffNoRipple.of(context)) {
@@ -149,10 +149,22 @@ class PuffPressMotionState extends State<PuffPressMotion> with TickerProviderSta
     }
   }
 
-  /// A finger that moves off is scrolling, not pressing.
+  /// A finger that moves off is scrolling, not pressing: the ripple goes too.
   void _onMove(PointerMoveEvent event) {
     if (event.kind == PointerDeviceKind.touch && (event.position - _downAt).distance > kTouchSlop) {
       _onUp(event);
+      _dropRipples();
+    }
+  }
+
+  void _dropRipples() {
+    if (_ripples.isEmpty) {
+      return;
+    }
+    final ripples = _ripples.toList();
+    setState(_ripples.clear);
+    for (final ripple in ripples) {
+      ripple.controller.dispose();
     }
   }
 

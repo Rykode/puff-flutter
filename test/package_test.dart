@@ -238,6 +238,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
       expect(state.scale, lessThan(1));
       await press.moveBy(const Offset(0, 40));
+      expect(state.rippleCount, rest ? 0 : 1);
       await tester.pumpAndSettle();
       expect(state.scale == 1, rest);
       await press.up();
