@@ -79,7 +79,7 @@ To try a change in an app before releasing it, put a `pubspec_overrides.yaml` ne
 ```yaml
 dependency_overrides:
   puff:
-    path: ../Puff
+    path: ../PuffFlutter  # where your copy of this repository is
 ```
 
 Delete the file and run `flutter pub get` to go back to the released version.
